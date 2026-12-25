@@ -1,0 +1,51 @@
+name: BuildForge iOS Unsigned IPA
+
+on:
+  push:
+    branches:
+      - "build/**"
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned .app
+        run: |
+          xcodebuild \
+            -project "ShareFiles.xcodeproj" \
+            -scheme "ShareFiles" \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Package unsigned .ipa
+        run: |
+          VER=$(grep -E 'CFBundleShortVersionString:' project.yml | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          [ -z "$VER" ] && VER="3.8.0"
+          SHORT_SHA="${GITHUB_SHA::7}"
+          IPA_NAME="ShareFiles-v${VER}-${SHORT_SHA}.ipa"
+          mkdir -p Payload output
+          cp -r "build/Build/Products/Release-iphoneos/ShareFiles.app" Payload/
+          zip -r "output/${IPA_NAME}" Payload
+          ls -lh "output/${IPA_NAME}"
+
+      - name: Upload .ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: buildforge-ipa
+          path: output/*.ipa
